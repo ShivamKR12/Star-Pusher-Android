@@ -7,7 +7,7 @@ def draw_btn(surface, label, cx, cy, w, h, target_dict, font):
     rect.center = (cx, cy)
     target_dict[label] = rect
 
-    surf = pygame.Surface((w, h), pygame.SRCALPHA)
+    surf = pygame.Surface((w, h), pygame.SRCALPHA, 32)
     pygame.draw.rect(surf, (30, 30, 30, 190), surf.get_rect(), border_radius=12)
     pygame.draw.rect(surf, (100, 100, 100, 190), surf.get_rect().inflate(-4, -4), border_radius=10)
 
