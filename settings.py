@@ -2,7 +2,7 @@ import os
 import sys
 
 # Display & Tile Constants
-FPS = 30
+FPS = 60
 TILEWIDTH = 50
 TILEHEIGHT = 85
 TILEFLOORHEIGHT = 40

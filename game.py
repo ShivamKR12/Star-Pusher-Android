@@ -159,8 +159,9 @@ class Game:
                 
             elif event.type == VIDEORESIZE:
                 self.width, self.height = event.w, event.h
-                self.screen = pygame.display.set_mode((self.width, self.height), pygame.RESIZABLE)
+                self.screen = pygame.display.set_mode((self.width, self.height), pygame.RESIZABLE | pygame.FULLSCREEN)
                 self.map_needs_redraw = True
+                self._cached_scaled_map = None
 
             elif event.type == FINGERDOWN:
                 if self.finger_id is None:
@@ -305,6 +306,7 @@ class Game:
         if self.map_needs_redraw or not hasattr(self, 'map_surf'):
             self.map_surf = self.render_map_surface()
             self.map_needs_redraw = False
+            self._cached_scaled_map = None
 
         is_portrait = self.height > self.width
 
@@ -317,15 +319,17 @@ class Game:
             avail_h = self.height - 40         
             map_center = (self.width // 2, self.height // 2)
         
-        map_w, map_h = self.map_surf.get_size()
-        scale = min(avail_w / map_w, avail_h / map_h)
-        
-        new_w = int(map_w * scale)
-        new_h = int(map_h * scale)
-        
-        scaled_map = pygame.transform.smoothscale(self.map_surf, (new_w, new_h))
-        map_rect = scaled_map.get_rect()
-        map_rect.center = map_center
+        map_cache_key = (self.width, self.height, is_portrait)
+        if self.map_needs_redraw or not hasattr(self, '_cached_scaled_map') or self._cached_scaled_map is None or getattr(self, '_map_cache_key', None) != map_cache_key:
+            map_w, map_h = self.map_surf.get_size()
+            scale = min(avail_w / map_w, avail_h / map_h)
+            new_w = max(1, int(map_w * scale))
+            new_h = max(1, int(map_h * scale))
+            self._cached_scaled_map = pygame.transform.smoothscale(self.map_surf, (new_w, new_h)).convert()
+            self._map_cache_key = map_cache_key
+
+        scaled_map = self._cached_scaled_map
+        map_rect = scaled_map.get_rect(center=map_center)
         self.screen.blit(scaled_map, map_rect)
 
         self.draw_ui(is_portrait)
@@ -342,10 +346,10 @@ class Game:
         pygame.display.update()
 
     def draw_ui(self, is_portrait):
-        # MENU Button
+        # MENU Button (safe cutout margin on edge-to-edge screens)
         btn_w, btn_h = 180, 100
-        menu_x = 110
-        menu_y = 100
+        menu_x = 125 if not is_portrait else 115
+        menu_y = 140 if is_portrait else 95
         draw_btn(self.screen, 'MENU', menu_x, menu_y, btn_w, btn_h, self.ui_buttons, self.font)
 
         # Top Bar Info (render as separate lines; pygame.font.render does not interpret '\n')
@@ -353,16 +357,16 @@ class Game:
         steps_str = f"Steps: {self.game_state['stepCounter']}"
         if is_portrait:
             hud_surf = self.large_font.render(f"{level_str}  |  {steps_str}", True, WHITE)
-            self.screen.blit(hud_surf, (230, 75))
+            self.screen.blit(hud_surf, (230, menu_y - 22))
         else:
             lvl_surf = self.font.render(level_str, True, WHITE)
             stp_surf = self.font.render(steps_str, True, WHITE)
             if not self.menu_open:
-                self.screen.blit(lvl_surf, (25, menu_y + btn_h // 2 + 24))
-                self.screen.blit(stp_surf, (25, menu_y + btn_h // 2 + 64))
+                self.screen.blit(lvl_surf, (menu_x - btn_w // 2, menu_y + btn_h // 2 + 24))
+                self.screen.blit(stp_surf, (menu_x - btn_w // 2, menu_y + btn_h // 2 + 64))
             else:
-                self.screen.blit(lvl_surf, (230, 56))
-                self.screen.blit(stp_surf, (230, 96))
+                self.screen.blit(lvl_surf, (menu_x + btn_w // 2 + 20, menu_y - 36))
+                self.screen.blit(stp_surf, (menu_x + btn_w // 2 + 20, menu_y + 4))
 
         # Dropdown Menu Items
         if self.menu_open:
