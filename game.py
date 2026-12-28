@@ -171,8 +171,19 @@ class Game:
         for event in pygame.event.get():
             if self.lifecycle.handle_event(event):
                 continue
-            if event.type == QUIT or is_back_event(event):
+            if event.type == QUIT:
                 self.terminate()
+            if is_back_event(event):
+                if self.state == 'SETTINGS':
+                    self.state = 'START_SCREEN'
+                elif self.state == 'PLAYING':
+                    if self.menu_open:
+                        self.menu_open = False
+                    else:
+                        self.state = 'START_SCREEN'
+                else:
+                    self.terminate()
+                continue
                 
             elif event.type == VIDEORESIZE:
                 self.width, self.height = event.w, event.h
@@ -195,10 +206,6 @@ class Game:
                 
                 if self.check_ui_clicks((px_x, px_y)):
                     self.ignore_swipe = True
-                    return
-
-                if self.state == 'START_SCREEN':
-                    self.state = 'PLAYING'
                     return
 
                 if self.state == 'LEVEL_COMPLETE':
@@ -231,9 +238,22 @@ class Game:
     def check_ui_clicks(self, pos):
         for label, rect in self.ui_buttons.items():
             if rect.collidepoint(pos):
-                if label == "MENU": 
+                if label == "PLAY":
+                    self.state = 'PLAYING'
+                elif label == "SETTINGS":
+                    self.state = 'SETTINGS'
+                elif label == "BACK":
+                    self.state = 'START_SCREEN'
+                elif label == "MAIN MENU":
+                    self.menu_open = False
+                    self.state = 'START_SCREEN'
+                elif label == "MENU": 
                     self.menu_open = not self.menu_open
                 elif label == "RESET": 
+                    self.load_level()
+                    self.save_progress()
+                elif label == "RESET ALL":
+                    self.current_level_index = 0
                     self.load_level()
                     self.save_progress()
                 elif label == "PREV": 
@@ -242,10 +262,10 @@ class Game:
                     self.advance_level('next')
                 elif label == "QUIT": 
                     self.terminate()
-                elif label in ("SWIPE ON", "SWIPE OFF"):
+                elif label in ("SWIPE ON", "SWIPE OFF", "SWIPE: ON", "SWIPE: OFF"):
                     self.swipe_enabled = not self.swipe_enabled
                     self.save_progress()
-                elif label == "CHANGE CHAR":
+                elif label in ("CHANGE CHAR", "NEXT CHARACTER"):
                     self.current_image_idx = (self.current_image_idx + 1) % len(self.player_images)
                     self.map_needs_redraw = True
                     self.save_progress()
@@ -299,6 +319,30 @@ class Game:
         self.ui_buttons.clear()
         self.dir_buttons.clear()
 
+        if self.state == 'SETTINGS':
+            is_portrait = self.height > self.width
+            cx = self.width // 2
+            title_sz = max(62, int(min(self.width, self.height) * 0.085))
+            if getattr(self, '_cached_set_title_sz', None) != title_sz:
+                self._cached_set_title = pygame.font.Font(None, title_sz).render("SETTINGS", True, WHITE)
+                self._cached_set_title_sz = title_sz
+            self.screen.blit(self._cached_set_title, self._cached_set_title.get_rect(center=(cx, int(self.height * 0.22))))
+
+            btn_w = int(self.width * (0.68 if is_portrait else 0.42))
+            btn_h = max(92, int(self.height * (0.068 if is_portrait else 0.11)))
+            btn_font_sz = max(44, int(min(self.width, self.height) * (0.052 if is_portrait else 0.048)))
+            if getattr(self, '_cached_menu_btn_font_sz', None) != btn_font_sz:
+                self._cached_menu_btn_font = pygame.font.Font(None, btn_font_sz)
+                self._cached_menu_btn_font_sz = btn_font_sz
+            gap = int(btn_h * 1.28)
+            y0 = int(self.height * 0.36)
+            draw_btn(self.screen, "SWIPE: ON" if self.swipe_enabled else "SWIPE: OFF", cx, y0, btn_w, btn_h, self.ui_buttons, self._cached_menu_btn_font)
+            draw_btn(self.screen, "NEXT CHARACTER", cx, y0 + gap, btn_w, btn_h, self.ui_buttons, self._cached_menu_btn_font)
+            draw_btn(self.screen, "RESET ALL", cx, y0 + gap * 2, btn_w, btn_h, self.ui_buttons, self._cached_menu_btn_font)
+            draw_btn(self.screen, "BACK", cx, y0 + gap * 3, int(btn_w * 0.72), btn_h, self.ui_buttons, self._cached_menu_btn_font)
+            pygame.display.update()
+            return
+
         if self.state == 'START_SCREEN':
             is_portrait = self.height > self.width
             cx = self.width // 2
@@ -306,53 +350,41 @@ class Game:
             # Scaled title image (bold & legible on mobile in both portrait and landscape)
             raw_title = self.images['title']
             max_tw = int(self.width * (0.86 if is_portrait else 0.48))
-            max_th = int(self.height * (0.26 if is_portrait else 0.34))
+            max_th = int(self.height * (0.24 if is_portrait else 0.30))
             t_scale = min(max_tw / raw_title.get_width(), max_th / raw_title.get_height())
             title_size = (max(1, int(raw_title.get_width() * t_scale)), max(1, int(raw_title.get_height() * t_scale)))
             if getattr(self, '_cached_menu_title_size', None) != title_size:
                 self._cached_menu_title = pygame.transform.smoothscale(raw_title, title_size)
                 self._cached_menu_title_size = title_size
-            title_y = int(self.height * (0.25 if is_portrait else 0.24))
+            title_y = int(self.height * (0.22 if is_portrait else 0.21))
             title_rect = self._cached_menu_title.get_rect(center=(cx, title_y))
             self.screen.blit(self._cached_menu_title, title_rect)
 
-            # Large Character Showcase (cached to avoid per-frame smoothscale)
+            # Large Character Showcase (cached)
             orig_char = self.player_images[self.current_image_idx]
-            target_ch = int(self.height * (0.16 if is_portrait else 0.24))
+            target_ch = int(self.height * (0.14 if is_portrait else 0.20))
             c_scale = target_ch / max(1, orig_char.get_height())
             char_size = (max(1, int(orig_char.get_width() * c_scale)), max(1, int(orig_char.get_height() * c_scale)))
             char_key = (self.current_image_idx, char_size)
             if getattr(self, '_cached_menu_char_key', None) != char_key:
                 self._cached_menu_char = pygame.transform.smoothscale(orig_char, char_size)
                 self._cached_menu_char_key = char_key
-            char_y = int(self.height * (0.48 if is_portrait else 0.50))
-            char_rect = self._cached_menu_char.get_rect(center=(cx, char_y))
-            self.screen.blit(self._cached_menu_char, char_rect)
+            char_y = int(self.height * (0.42 if is_portrait else 0.43))
+            self.screen.blit(self._cached_menu_char, self._cached_menu_char.get_rect(center=(cx, char_y)))
 
-            # Large easy-to-tap menu buttons (cached fonts)
+            # Large easy-to-tap PLAY / SETTINGS / QUIT buttons
             btn_w = int(self.width * (0.64 if is_portrait else 0.34))
-            btn_h = max(92, int(self.height * (0.068 if is_portrait else 0.11)))
+            btn_h = max(92, int(self.height * (0.068 if is_portrait else 0.105)))
             btn_font_sz = max(46, int(min(self.width, self.height) * (0.055 if is_portrait else 0.050)))
             if getattr(self, '_cached_menu_btn_font_sz', None) != btn_font_sz:
                 self._cached_menu_btn_font = pygame.font.Font(None, btn_font_sz)
                 self._cached_menu_btn_font_sz = btn_font_sz
-            gap = int(btn_h * 1.28)
-            btn1_y = int(self.height * (0.65 if is_portrait else 0.70))
-            btn2_y = btn1_y + gap
+            gap = int(btn_h * 1.24)
+            btn1_y = int(self.height * (0.58 if is_portrait else 0.62))
 
-            draw_btn(self.screen, 'CHANGE CHAR', cx, btn1_y, btn_w, btn_h, self.ui_buttons, self._cached_menu_btn_font)
-            draw_btn(self.screen, 'QUIT', cx, btn2_y, btn_w, btn_h, self.ui_buttons, self._cached_menu_btn_font)
-
-            # Large bottom instruction safely above Android nav gesture zone (cached surface)
-            prompt_sz = max(42, int(min(self.width, self.height) * 0.052))
-            if getattr(self, '_cached_menu_prompt_sz', None) != prompt_sz:
-                self._cached_menu_prompt_surf = pygame.font.Font(None, prompt_sz).render(
-                    "Tap anywhere else to start playing!", True, WHITE
-                )
-                self._cached_menu_prompt_sz = prompt_sz
-            instruct_y = self.height - max(120, int(self.height * 0.075))
-            instruct_rect = self._cached_menu_prompt_surf.get_rect(center=(cx, instruct_y))
-            self.screen.blit(self._cached_menu_prompt_surf, instruct_rect)
+            draw_btn(self.screen, 'PLAY', cx, btn1_y, btn_w, btn_h, self.ui_buttons, self._cached_menu_btn_font)
+            draw_btn(self.screen, 'SETTINGS', cx, btn1_y + gap, btn_w, btn_h, self.ui_buttons, self._cached_menu_btn_font)
+            draw_btn(self.screen, 'QUIT', cx, btn1_y + gap * 2, btn_w, btn_h, self.ui_buttons, self._cached_menu_btn_font)
 
             pygame.display.update()
             return
@@ -425,7 +457,7 @@ class Game:
         # Dropdown Menu Items
         if self.menu_open:
             dd_w, dd_h = 190, 85
-            options = ['RESET', 'PREV', 'NEXT', "SWIPE ON" if self.swipe_enabled else "SWIPE OFF", 'QUIT']
+            options = ['RESET', 'PREV', 'NEXT', "SWIPE ON" if self.swipe_enabled else "SWIPE OFF", 'MAIN MENU', 'QUIT']
             
             for i, option in enumerate(options):
                 opt_y = menu_y + btn_h + 20 + (i * (dd_h + 30))

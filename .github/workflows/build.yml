@@ -24,27 +24,35 @@ jobs:
       run: |
         git config --global --add safe.directory "*"
 
-    - name: Setup recipe folder
+    - name: Compute requirements cache key
+      id: reqs
       run: |
-        mkdir -p p4a-recipes/pygame-ce
-        cp p4a-recipes/pygame-ce/__init__.py /tmp/recipe_check.py 2>/dev/null || true
-        ls -la p4a-recipes/pygame-ce/
+        REQ_LINE=$(grep -E '^requirements\s*=' buildozer.spec | tr -d '\r\n ')
+        ARCH_LINE=$(grep -E '^android\.archs\s*=' buildozer.spec | tr -d '\r\n ')
+        HASH=$(printf "%s|%s" "$REQ_LINE" "$ARCH_LINE" | sha256sum | cut -c1-16)
+        echo "hash=$HASH" >> "$GITHUB_OUTPUT"
+        echo "Computed requirements hash: $HASH ($REQ_LINE | $ARCH_LINE)"
 
-    - name: Verify buildozer.spec
-      run: |
-        ls -la buildozer.spec
-        cat buildozer.spec
-
-    - name: Cache Buildozer and dependencies
+    - name: Cache Android SDK/NDK (immutable)
       uses: actions/cache@v4
       with:
         path: |
           ~/.buildozer
           ~/.gradle
-        key: buildozer-v2-${{ runner.os }}-${{ hashFiles('buildozer.spec') }}
+        key: buildozer-sdk-v1-${{ runner.os }}-api34-r28c
         restore-keys: |
+          buildozer-sdk-v1-${{ runner.os }}-
           buildozer-v2-${{ runner.os }}-
-          buildozer-v1-${{ runner.os }}-
+
+    - name: Cache compiled p4a dist (Python, SDL2, pygame-ce, pyjnius)
+      uses: actions/cache@v4
+      with:
+        path: |
+          .buildozer/android/platform
+        key: p4a-dist-v1-${{ runner.os }}-${{ steps.reqs.outputs.hash }}-${{ hashFiles('p4a-recipes/pygame-ce/__init__.py') }}
+        restore-keys: |
+          p4a-dist-v1-${{ runner.os }}-${{ steps.reqs.outputs.hash }}-
+          p4a-dist-v1-${{ runner.os }}-
 
     - name: Build with Buildozer
       run: |
@@ -53,7 +61,8 @@ jobs:
           yes | "$SDK_DIR/tools/bin/sdkmanager" --sdk_root="$SDK_DIR" "build-tools;34.0.0" "platforms;android-34" || true
           yes | "$SDK_DIR/tools/bin/sdkmanager" --sdk_root="$SDK_DIR" --licenses || true
         fi
-        yes | buildozer appclean || true
+        # Clean only app payload & stale APKs; preserve cached .buildozer/android/platform dist!
+        rm -rf bin/*.apk .buildozer/android/app
         yes | buildozer -v android debug || {
           if [ -x "$SDK_DIR/tools/bin/sdkmanager" ] && [ ! -d "$SDK_DIR/build-tools/34.0.0" ]; then
             yes | "$SDK_DIR/tools/bin/sdkmanager" --sdk_root="$SDK_DIR" "build-tools;34.0.0" "platforms;android-34"
