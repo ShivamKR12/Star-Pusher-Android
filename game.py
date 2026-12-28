@@ -342,16 +342,27 @@ class Game:
         pygame.display.update()
 
     def draw_ui(self, is_portrait):
-        # Top Bar Info
-        hud_str = f"Level {self.current_level_index + 1}/{len(self.levels)} \n  Steps: {self.game_state['stepCounter']}"
-        hud_surf = self.large_font.render(hud_str, True, WHITE)
-        self.screen.blit(hud_surf, (240, 60))
-
         # MENU Button
         btn_w, btn_h = 180, 100
         menu_x = 110
         menu_y = 100
         draw_btn(self.screen, 'MENU', menu_x, menu_y, btn_w, btn_h, self.ui_buttons, self.font)
+
+        # Top Bar Info (render as separate lines; pygame.font.render does not interpret '\n')
+        level_str = f"Level {self.current_level_index + 1}/{len(self.levels)}"
+        steps_str = f"Steps: {self.game_state['stepCounter']}"
+        if is_portrait:
+            hud_surf = self.large_font.render(f"{level_str}  |  {steps_str}", True, WHITE)
+            self.screen.blit(hud_surf, (230, 75))
+        else:
+            lvl_surf = self.font.render(level_str, True, WHITE)
+            stp_surf = self.font.render(steps_str, True, WHITE)
+            if not self.menu_open:
+                self.screen.blit(lvl_surf, (25, menu_y + btn_h // 2 + 24))
+                self.screen.blit(stp_surf, (25, menu_y + btn_h // 2 + 64))
+            else:
+                self.screen.blit(lvl_surf, (230, 56))
+                self.screen.blit(stp_surf, (230, 96))
 
         # Dropdown Menu Items
         if self.menu_open:
