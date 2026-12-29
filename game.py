@@ -42,12 +42,16 @@ class Game:
         self.state = 'START_SCREEN'
         self.menu_open = False
         
-        # Touch controls tracking state
+        # Touch controls tracking state — strictly mutually exclusive ('swipe' or 'dpad')
         self.swipe_threshold = 0.05  
         self.finger_start_pos = None  
         self.finger_id = None
         self.ignore_swipe = False  
-        self.swipe_enabled = True 
+        self.control_mode = 'swipe'
+        self.sound_enabled = True
+        self._pressed_pos = None
+        self.sounds = {}
+        self._load_audio()
         
         # Virtual UI Buttons mapping state
         self.ui_buttons = {}
@@ -55,15 +59,47 @@ class Game:
         
         self.load_progress()
         self.lifecycle = LifecycleManager(
-            has_audio=False,
+            has_audio=True,
             on_pause=self._on_lifecycle_pause,
+            on_volume_scale=lambda _s: self._apply_audio(),
             on_low_memory=lambda: setattr(self, '_cached_scaled_map', None),
         )
+        self._apply_audio()
+        if 'bgm' in self.sounds:
+            try:
+                self.sounds['bgm'].play(-1)
+            except Exception:
+                pass
+
+    def _load_audio(self):
+        for name, fn in (('click', 'click.ogg'), ('push', 'push.wav'), ('star', 'star.ogg'), ('win', 'win.wav'), ('bgm', 'bgm.ogg')):
+            try:
+                self.sounds[name] = pygame.mixer.Sound(resource_path(f'audio/{fn}'))
+            except Exception:
+                pass
+
+    def _apply_audio(self):
+        base = 1.0 if self.sound_enabled else 0.0
+        duck = self.lifecycle.volume_scale if hasattr(self, 'lifecycle') else 1.0
+        for name, snd in self.sounds.items():
+            try:
+                snd.set_volume(max(0.0, min(1.0, base * duck * (0.26 if name == 'bgm' else 0.85))))
+            except Exception:
+                pass
+
+    def _play_sfx(self, name):
+        snd = self.sounds.get(name)
+        if snd and self.sound_enabled:
+            try:
+                snd.play()
+            except Exception:
+                pass
 
     def _on_lifecycle_pause(self):
         self.finger_id = None
         self.finger_start_pos = None
         self.ignore_swipe = False
+        self._pressed_pos = None
         self.save_progress()
 
     def load_assets(self):
@@ -131,7 +167,13 @@ class Game:
                 
                 self.current_level_index = data.get('level_index', 0)
                 self.current_image_idx = int(data.get('char_index', 0)) % len(self.player_images)
-                self.swipe_enabled = data.get('swipe_enabled', True)
+                self.sound_enabled = bool(data.get('sound_enabled', True))
+                if data.get('control_mode') in ('swipe', 'dpad'):
+                    self.control_mode = data['control_mode']
+                elif 'swipe_enabled' in data:
+                    self.control_mode = 'swipe' if data['swipe_enabled'] else 'dpad'
+                else:
+                    self.control_mode = 'swipe'
                 
                 saved_game_state = data.get('game_state', None)
                 self.load_level(saved_game_state)
@@ -145,7 +187,8 @@ class Game:
         data = {
             'level_index': self.current_level_index,
             'char_index': self.current_image_idx,
-            'swipe_enabled': self.swipe_enabled,
+            'control_mode': self.control_mode,
+            'sound_enabled': self.sound_enabled,
             'game_state': self.game_state
         }
         try:
@@ -221,6 +264,7 @@ class Game:
                 
                 px_x = int(event.x * self.width)
                 px_y = int(event.y * self.height)
+                self._pressed_pos = (px_x, px_y)
                 
                 if self.check_ui_clicks((px_x, px_y)):
                     self.ignore_swipe = True
@@ -232,7 +276,7 @@ class Game:
                     return
 
             elif event.type == FINGERMOTION:
-                if self.swipe_enabled and self.state == 'PLAYING' and not self.ignore_swipe and not self.menu_open:
+                if self.control_mode == 'swipe' and self.state == 'PLAYING' and not self.ignore_swipe and not self.menu_open:
                     if self.finger_id == event.finger_id and self.finger_start_pos:
                         start_x, start_y = self.finger_start_pos
                         dx = event.x - start_x
@@ -252,10 +296,12 @@ class Game:
                     self.finger_id = None
                     self.finger_start_pos = None
                     self.ignore_swipe = False
+                    self._pressed_pos = None
 
     def check_ui_clicks(self, pos):
         for label, rect in self.ui_buttons.items():
             if rect.collidepoint(pos):
+                self._play_sfx('click')
                 if label == "PLAY":
                     self.state = 'PLAYING'
                 elif label == "SETTINGS":
@@ -284,8 +330,12 @@ class Game:
                     open_url('https://shivamkr12.itch.io/')
                 elif label == "__GITHUB__":
                     open_url('https://github.com/ShivamKR12/Star-Pusher-Android')
-                elif label in ("SWIPE ON", "SWIPE OFF", "SWIPE: ON", "SWIPE: OFF"):
-                    self.swipe_enabled = not self.swipe_enabled
+                elif label in ("CONTROLS: SWIPE", "CONTROLS: D-PAD", "MODE: SWIPE", "MODE: D-PAD"):
+                    self.control_mode = 'dpad' if self.control_mode == 'swipe' else 'swipe'
+                    self.save_progress()
+                elif label in ("SOUND: ON", "SOUND: OFF"):
+                    self.sound_enabled = not self.sound_enabled
+                    self._apply_audio()
                     self.save_progress()
                 elif label in ("CHANGE CHAR", "NEXT CHARACTER"):
                     self.current_image_idx = (self.current_image_idx + 1) % len(self.player_images)
@@ -293,7 +343,7 @@ class Game:
                     self.save_progress()
                 return True
                 
-        if not self.menu_open:
+        if not self.menu_open and self.control_mode == 'dpad':
             for label, rect in self.dir_buttons.items():
                 if rect.collidepoint(pos):
                     if label == '^': self.move_player(UP)
@@ -323,6 +373,10 @@ class Game:
             if not self.is_blocked(next_star_x, next_star_y):
                 idx = stars.index((player_x + x_offset, player_y + y_offset))
                 stars[idx] = (next_star_x, next_star_y)
+                if (next_star_x, next_star_y) in self.level_obj['goals']:
+                    self._play_sfx('star')
+                else:
+                    self._play_sfx('push')
             else:
                 return
 
@@ -334,6 +388,7 @@ class Game:
 
     def update(self):
         if self.state == 'PLAYING' and self.is_level_finished():
+            self._play_sfx('win')
             self.state = 'LEVEL_COMPLETE'
 
     def _safe_smoothscale(self, surf, size):
@@ -420,12 +475,15 @@ class Game:
                 nm_surf = self.font.render(char_name, True, WHITE)
                 self.screen.blit(nm_surf, nm_surf.get_rect(center=(cx, card.bottom - 30)))
 
-                gap = int(btn_h * 1.24)
-                y0 = int(self.height * 0.46)
+                gap = int(btn_h * 1.18)
+                y0 = int(self.height * 0.44)
+                ctrl_lbl = "CONTROLS: SWIPE" if self.control_mode == 'swipe' else "CONTROLS: D-PAD"
+                snd_lbl = f"SOUND: {'ON' if self.sound_enabled else 'OFF'}"
                 draw_btn(self.screen, "NEXT CHARACTER", cx, y0, btn_w, btn_h, self.ui_buttons, self._cached_menu_btn_font)
-                draw_btn(self.screen, "SWIPE: ON" if self.swipe_enabled else "SWIPE: OFF", cx, y0 + gap, btn_w, btn_h, self.ui_buttons, self._cached_menu_btn_font)
-                draw_btn(self.screen, "RESET ALL", cx, y0 + gap * 2, btn_w, btn_h, self.ui_buttons, self._cached_menu_btn_font)
-                draw_btn(self.screen, "BACK", cx, y0 + gap * 3, int(btn_w * 0.72), btn_h, self.ui_buttons, self._cached_menu_btn_font)
+                draw_btn(self.screen, ctrl_lbl, cx, y0 + gap, btn_w, btn_h, self.ui_buttons, self._cached_menu_btn_font)
+                draw_btn(self.screen, snd_lbl, cx, y0 + gap * 2, btn_w, btn_h, self.ui_buttons, self._cached_menu_btn_font)
+                draw_btn(self.screen, "RESET ALL", cx, y0 + gap * 3, btn_w, btn_h, self.ui_buttons, self._cached_menu_btn_font)
+                draw_btn(self.screen, "BACK", cx, y0 + gap * 4, int(btn_w * 0.72), btn_h, self.ui_buttons, self._cached_menu_btn_font)
             else:
                 # Landscape: character preview card on the left, buttons stacked on the right
                 left_cx = int(self.width * 0.28)
@@ -440,12 +498,15 @@ class Game:
                 nm_surf = self.font.render(char_name, True, WHITE)
                 self.screen.blit(nm_surf, nm_surf.get_rect(center=(left_cx, card.bottom - 32)))
 
-                gap = int(btn_h * 1.24)
-                y0 = int(self.height * 0.30)
+                gap = int(btn_h * 1.18)
+                y0 = int(self.height * 0.25)
+                ctrl_lbl = "CONTROLS: SWIPE" if self.control_mode == 'swipe' else "CONTROLS: D-PAD"
+                snd_lbl = f"SOUND: {'ON' if self.sound_enabled else 'OFF'}"
                 draw_btn(self.screen, "NEXT CHARACTER", right_cx, y0, btn_w, btn_h, self.ui_buttons, self._cached_menu_btn_font)
-                draw_btn(self.screen, "SWIPE: ON" if self.swipe_enabled else "SWIPE: OFF", right_cx, y0 + gap, btn_w, btn_h, self.ui_buttons, self._cached_menu_btn_font)
-                draw_btn(self.screen, "RESET ALL", right_cx, y0 + gap * 2, btn_w, btn_h, self.ui_buttons, self._cached_menu_btn_font)
-                draw_btn(self.screen, "BACK", right_cx, y0 + gap * 3, int(btn_w * 0.72), btn_h, self.ui_buttons, self._cached_menu_btn_font)
+                draw_btn(self.screen, ctrl_lbl, right_cx, y0 + gap, btn_w, btn_h, self.ui_buttons, self._cached_menu_btn_font)
+                draw_btn(self.screen, snd_lbl, right_cx, y0 + gap * 2, btn_w, btn_h, self.ui_buttons, self._cached_menu_btn_font)
+                draw_btn(self.screen, "RESET ALL", right_cx, y0 + gap * 3, btn_w, btn_h, self.ui_buttons, self._cached_menu_btn_font)
+                draw_btn(self.screen, "BACK", right_cx, y0 + gap * 4, int(btn_w * 0.72), btn_h, self.ui_buttons, self._cached_menu_btn_font)
 
             pygame.display.flip()
             return
@@ -514,14 +575,23 @@ class Game:
 
         if is_portrait:
             avail_w = self.width
-            avail_h = int(self.height * 0.52) 
-            map_center = (self.width // 2, int(self.height * 0.35))
+            if self.control_mode == 'swipe':
+                avail_h = int(self.height * 0.72)
+                map_center = (self.width // 2, int(self.height * 0.54))
+            else:
+                avail_h = int(self.height * 0.52)
+                map_center = (self.width // 2, int(self.height * 0.35))
         else:
-            avail_w = int(self.width * 0.52)   
-            avail_h = self.height - 40         
-            map_center = (self.width // 2, self.height // 2)
+            if self.control_mode == 'swipe':
+                avail_w = max(200, self.width - 260)
+                avail_h = self.height - 40
+                map_center = (230 + (self.width - 230) // 2, self.height // 2)
+            else:
+                avail_w = max(200, int(self.width * 0.52))
+                avail_h = self.height - 40
+                map_center = (self.width // 2, self.height // 2)
         
-        map_cache_key = (self.width, self.height, is_portrait)
+        map_cache_key = (self.width, self.height, is_portrait, self.control_mode)
         if self.map_needs_redraw or not hasattr(self, '_cached_scaled_map') or self._cached_scaled_map is None or getattr(self, '_map_cache_key', None) != map_cache_key:
             map_w, map_h = self.map_surf.get_size()
             scale = min(avail_w / map_w, avail_h / map_h)
@@ -572,34 +642,41 @@ class Game:
 
         # Dropdown Menu Items
         if self.menu_open:
-            dd_w, dd_h = 190, 85
-            options = ['RESET', 'PREV', 'NEXT', "SWIPE ON" if self.swipe_enabled else "SWIPE OFF", 'MAIN MENU', 'QUIT']
+            dd_w, dd_h = 200, 85
+            mode_opt = "MODE: SWIPE" if self.control_mode == 'swipe' else "MODE: D-PAD"
+            options = ['RESET', 'PREV', 'NEXT', mode_opt, 'MAIN MENU', 'QUIT']
             
             for i, option in enumerate(options):
                 opt_y = menu_y + btn_h + 20 + (i * (dd_h + 30))
                 draw_btn(self.screen, option, menu_x + 90, opt_y, dd_w, dd_h, self.ui_buttons, self.font)
                 
-        # Directional D-Pad 
-        if is_portrait:
-            dpad_size = 140
-            dpad_space = 155
-            bottom_cy = self.height * 0.76
-            dpad_cx = self.width * 0.5
-            
-            draw_btn(self.screen, '^', dpad_cx, bottom_cy - dpad_space, dpad_size, dpad_size, self.dir_buttons, self.large_font)
-            draw_btn(self.screen, 'v', dpad_cx, bottom_cy + dpad_space, dpad_size, dpad_size, self.dir_buttons, self.large_font)
-            draw_btn(self.screen, '<', dpad_cx - dpad_space, bottom_cy, dpad_size, dpad_size, self.dir_buttons, self.large_font)
-            draw_btn(self.screen, '>', dpad_cx + dpad_space, bottom_cy, dpad_size, dpad_size, self.dir_buttons, self.large_font)
-        else:
-            dpad_size = 125
-            dpad_space = 130
-            dpad_cx = self.width * 0.85
-            dpad_cy = self.height // 2
-            
-            draw_btn(self.screen, '^', dpad_cx, dpad_cy - dpad_space, dpad_size, dpad_size, self.dir_buttons, self.large_font)
-            draw_btn(self.screen, 'v', dpad_cx, dpad_cy + dpad_space, dpad_size, dpad_size, self.dir_buttons, self.large_font)
-            draw_btn(self.screen, '<', dpad_cx - dpad_space, dpad_cy, dpad_size, dpad_size, self.dir_buttons, self.large_font)
-            draw_btn(self.screen, '>', dpad_cx + dpad_space, dpad_cy, dpad_size, dpad_size, self.dir_buttons, self.large_font)
+        # Directional D-Pad — strictly hidden in 'swipe' mode so controls never conflict!
+        if self.control_mode == 'dpad':
+            def _is_p(cx, cy, w, h):
+                if not self._pressed_pos:
+                    return False
+                r = pygame.Rect(0, 0, w, h)
+                r.center = (cx, cy)
+                return r.collidepoint(self._pressed_pos)
+
+            if is_portrait:
+                dpad_size = 140
+                dpad_space = 155
+                bottom_cy = self.height * 0.76
+                dpad_cx = self.width * 0.5
+                draw_btn(self.screen, '^', dpad_cx, bottom_cy - dpad_space, dpad_size, dpad_size, self.dir_buttons, self.large_font, pressed=_is_p(dpad_cx, bottom_cy - dpad_space, dpad_size, dpad_size))
+                draw_btn(self.screen, 'v', dpad_cx, bottom_cy + dpad_space, dpad_size, dpad_size, self.dir_buttons, self.large_font, pressed=_is_p(dpad_cx, bottom_cy + dpad_space, dpad_size, dpad_size))
+                draw_btn(self.screen, '<', dpad_cx - dpad_space, bottom_cy, dpad_size, dpad_size, self.dir_buttons, self.large_font, pressed=_is_p(dpad_cx - dpad_space, bottom_cy, dpad_size, dpad_size))
+                draw_btn(self.screen, '>', dpad_cx + dpad_space, bottom_cy, dpad_size, dpad_size, self.dir_buttons, self.large_font, pressed=_is_p(dpad_cx + dpad_space, bottom_cy, dpad_size, dpad_size))
+            else:
+                dpad_size = 125
+                dpad_space = 130
+                dpad_cx = min(self.width - dpad_space - dpad_size // 2 - 16, int(self.width * 0.85))
+                dpad_cy = self.height // 2
+                draw_btn(self.screen, '^', dpad_cx, dpad_cy - dpad_space, dpad_size, dpad_size, self.dir_buttons, self.large_font, pressed=_is_p(dpad_cx, dpad_cy - dpad_space, dpad_size, dpad_size))
+                draw_btn(self.screen, 'v', dpad_cx, dpad_cy + dpad_space, dpad_size, dpad_size, self.dir_buttons, self.large_font, pressed=_is_p(dpad_cx, dpad_cy + dpad_space, dpad_size, dpad_size))
+                draw_btn(self.screen, '<', dpad_cx - dpad_space, dpad_cy, dpad_size, dpad_size, self.dir_buttons, self.large_font, pressed=_is_p(dpad_cx - dpad_space, dpad_cy, dpad_size, dpad_size))
+                draw_btn(self.screen, '>', dpad_cx + dpad_space, dpad_cy, dpad_size, dpad_size, self.dir_buttons, self.large_font, pressed=_is_p(dpad_cx + dpad_space, dpad_cy, dpad_size, dpad_size))
 
     def render_map_surface(self):
         map_surf_w = len(self.map_obj) * TILEWIDTH
