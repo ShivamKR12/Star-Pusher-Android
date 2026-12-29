@@ -19,7 +19,10 @@ class Game:
         pygame.init()
         self.clock = pygame.time.Clock()
         
-        self.screen = pygame.display.set_mode((0, 0), pygame.SCALED | pygame.FULLSCREEN)
+        info = pygame.display.Info()
+        init_w = info.current_w if info.current_w > 0 else 540
+        init_h = info.current_h if info.current_h > 0 else 1080
+        self.screen = pygame.display.set_mode((init_w, init_h), pygame.SCALED | pygame.FULLSCREEN)
         self.width, self.height = self.screen.get_size()
         self._pending_resize = None
         self._pending_resize_at = 0
