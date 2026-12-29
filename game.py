@@ -16,13 +16,15 @@ from android_lifecycle import LifecycleManager, is_back_event, is_edge_touch
 
 class Game:
     def __init__(self):
+        # Allow SDL2 to rotate freely across portrait & landscape even when using SCALED
+        os.environ['SDL_ORIENTATIONS'] = 'LandscapeLeft LandscapeRight Portrait PortraitUpsideDown'
         pygame.init()
         self.clock = pygame.time.Clock()
         
         info = pygame.display.Info()
         init_w = info.current_w if info.current_w > 0 else 540
         init_h = info.current_h if info.current_h > 0 else 1080
-        self.screen = pygame.display.set_mode((init_w, init_h), pygame.SCALED | pygame.FULLSCREEN)
+        self.screen = pygame.display.set_mode((init_w, init_h), pygame.SCALED | pygame.FULLSCREEN | pygame.RESIZABLE)
         self.width, self.height = self.screen.get_size()
         self._pending_resize = None
         self._pending_resize_at = 0
@@ -342,7 +344,7 @@ class Game:
             return
         if (new_w, new_h) != (self.width, self.height):
             try:
-                self.screen = pygame.display.set_mode((new_w, new_h), pygame.SCALED | pygame.FULLSCREEN)
+                self.screen = pygame.display.set_mode((new_w, new_h), pygame.SCALED | pygame.FULLSCREEN | pygame.RESIZABLE)
                 self.width, self.height = self.screen.get_size()
             except Exception as e:
                 print(f"[RESIZE] set_mode({new_w}, {new_h}) failed: {e}")
