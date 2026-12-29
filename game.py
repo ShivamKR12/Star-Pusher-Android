@@ -19,8 +19,11 @@ class Game:
         pygame.init()
         self.clock = pygame.time.Clock()
         
-        self.screen = pygame.display.set_mode((800, 600), pygame.RESIZABLE | pygame.FULLSCREEN)
+        self.screen = pygame.display.set_mode((0, 0), pygame.SCALED | pygame.FULLSCREEN)
         self.width, self.height = self.screen.get_size()
+        self._pending_resize = None
+        self._pending_resize_at = 0
+        self._last_window_orient = (self.height > self.width)
             
         # Fonts
         self.font = pygame.font.Font(None, 34)
@@ -187,22 +190,13 @@ class Game:
                 continue
                 
             elif event.type in (VIDEORESIZE, getattr(pygame, 'WINDOWSIZECHANGED', -1), getattr(pygame, 'WINDOWRESIZED', -1)):
-                # Never call pygame.display.set_mode() mid-VIDEORESIZE on Android/SDL2 —
-                # recreating the EGL surface during rotation crashes on some devices.
-                # SDL automatically resizes the existing window surface; just refresh dims & caches.
+                # Debounce resize so we re-bind the display surface ONLY after Android
+                # finishes surfaceChanged() — avoids both mid-rotation races and EGL_BAD_ACCESS.
                 ew = getattr(event, 'w', 0) or getattr(event, 'x', 0)
                 eh = getattr(event, 'h', 0) or getattr(event, 'y', 0)
-                cur_w, cur_h = self.screen.get_size()
-                new_w = cur_w if cur_w > 0 else ew
-                new_h = cur_h if cur_h > 0 else eh
-                if new_w > 0 and new_h > 0:
-                    self.width, self.height = new_w, new_h
-                    self.map_needs_redraw = True
-                    self._cached_scaled_map = None
-                    self._cached_menu_title_size = None
-                    self._cached_menu_char_key = None
-                    self._cached_set_title_sz = None
-                    self._cached_menu_btn_font_sz = None
+                if ew > 0 and eh > 0:
+                    self._pending_resize = (ew, eh)
+                    self._pending_resize_at = pygame.time.get_ticks() + 200
 
             elif event.type == FINGERDOWN:
                 # Ignore Android bottom nav-bar / top status-bar gesture zones
@@ -334,8 +328,33 @@ class Game:
         except Exception:
             return pygame.transform.scale(surf, (w, h))
 
+    def _apply_pending_resize(self):
+        if self._pending_resize is None:
+            return
+        if pygame.time.get_ticks() < self._pending_resize_at:
+            return
+        new_w, new_h = self._pending_resize
+        self._pending_resize = None
+        if new_w <= 0 or new_h <= 0:
+            return
+        if (new_w, new_h) != (self.width, self.height):
+            try:
+                self.screen = pygame.display.set_mode((new_w, new_h), pygame.SCALED | pygame.FULLSCREEN)
+                self.width, self.height = self.screen.get_size()
+            except Exception as e:
+                print(f"[RESIZE] set_mode({new_w}, {new_h}) failed: {e}")
+                return
+            self.map_needs_redraw = True
+            self._cached_scaled_map = None
+            self._cached_menu_title_size = None
+            self._cached_menu_char_key = None
+            self._cached_set_title_sz = None
+            self._cached_menu_btn_font_sz = None
+            self._last_window_orient = (self.height > self.width)
+
     def draw(self):
-        # Always track live window surface dimensions safely (orientation changes)
+        self._apply_pending_resize()
+        # Keep dims synced if OS updated backing size directly
         cur_w, cur_h = self.screen.get_size()
         if cur_w > 0 and cur_h > 0 and (cur_w != self.width or cur_h != self.height):
             self.width, self.height = cur_w, cur_h
@@ -377,17 +396,17 @@ class Game:
 
             if is_portrait:
                 preview_cy = int(self.height * 0.27)
-                card_w, card_h = max(char_size[0] + 120, int(self.width * 0.44)), char_size[1] + 68
+                card_w, card_h = max(char_size[0] + 120, int(self.width * 0.44)), char_size[1] + 96
                 card = pygame.Rect(0, 0, card_w, card_h)
                 card.center = (cx, preview_cy)
                 pygame.draw.rect(self.screen, (10, 92, 165), card, 0, 18)
                 pygame.draw.rect(self.screen, WHITE, card, 3, 18)
-                self.screen.blit(self._cached_menu_char, self._cached_menu_char.get_rect(center=(cx, preview_cy - 14)))
+                self.screen.blit(self._cached_menu_char, self._cached_menu_char.get_rect(center=(cx, preview_cy - 18)))
                 nm_surf = self.font.render(char_name, True, WHITE)
-                self.screen.blit(nm_surf, nm_surf.get_rect(center=(cx, card.bottom - 22)))
+                self.screen.blit(nm_surf, nm_surf.get_rect(center=(cx, card.bottom - 30)))
 
                 gap = int(btn_h * 1.24)
-                y0 = int(self.height * 0.45)
+                y0 = int(self.height * 0.46)
                 draw_btn(self.screen, "NEXT CHARACTER", cx, y0, btn_w, btn_h, self.ui_buttons, self._cached_menu_btn_font)
                 draw_btn(self.screen, "SWIPE: ON" if self.swipe_enabled else "SWIPE: OFF", cx, y0 + gap, btn_w, btn_h, self.ui_buttons, self._cached_menu_btn_font)
                 draw_btn(self.screen, "RESET ALL", cx, y0 + gap * 2, btn_w, btn_h, self.ui_buttons, self._cached_menu_btn_font)
@@ -397,14 +416,14 @@ class Game:
                 left_cx = int(self.width * 0.28)
                 right_cx = int(self.width * 0.67)
                 preview_cy = int(self.height * 0.54)
-                card_w, card_h = max(char_size[0] + 130, int(self.width * 0.25)), char_size[1] + 92
+                card_w, card_h = max(char_size[0] + 130, int(self.width * 0.25)), char_size[1] + 104
                 card = pygame.Rect(0, 0, card_w, card_h)
                 card.center = (left_cx, preview_cy)
                 pygame.draw.rect(self.screen, (10, 92, 165), card, 0, 18)
                 pygame.draw.rect(self.screen, WHITE, card, 3, 18)
-                self.screen.blit(self._cached_menu_char, self._cached_menu_char.get_rect(center=(left_cx, preview_cy - 18)))
+                self.screen.blit(self._cached_menu_char, self._cached_menu_char.get_rect(center=(left_cx, preview_cy - 20)))
                 nm_surf = self.font.render(char_name, True, WHITE)
-                self.screen.blit(nm_surf, nm_surf.get_rect(center=(left_cx, card.bottom - 28)))
+                self.screen.blit(nm_surf, nm_surf.get_rect(center=(left_cx, card.bottom - 32)))
 
                 gap = int(btn_h * 1.24)
                 y0 = int(self.height * 0.30)
@@ -413,7 +432,7 @@ class Game:
                 draw_btn(self.screen, "RESET ALL", right_cx, y0 + gap * 2, btn_w, btn_h, self.ui_buttons, self._cached_menu_btn_font)
                 draw_btn(self.screen, "BACK", right_cx, y0 + gap * 3, int(btn_w * 0.72), btn_h, self.ui_buttons, self._cached_menu_btn_font)
 
-            pygame.display.update()
+            pygame.display.flip()
             return
 
         if self.state == 'START_SCREEN':
@@ -447,7 +466,7 @@ class Game:
             draw_btn(self.screen, 'SETTINGS', cx, btn1_y + gap, btn_w, btn_h, self.ui_buttons, self._cached_menu_btn_font)
             draw_btn(self.screen, 'QUIT', cx, btn1_y + gap * 2, btn_w, btn_h, self.ui_buttons, self._cached_menu_btn_font)
 
-            pygame.display.update()
+            pygame.display.flip()
             return
 
         if self.map_needs_redraw or not hasattr(self, 'map_surf'):
@@ -490,7 +509,7 @@ class Game:
             hint_rect = hint_surf.get_rect(center=(map_center[0], map_center[1] + (solved_rect.height // 2) + 20))
             self.screen.blit(hint_surf, hint_rect)
 
-        pygame.display.update()
+        pygame.display.flip()
 
     def draw_ui(self, is_portrait):
         # MENU Button (safe cutout margin on edge-to-edge screens)
