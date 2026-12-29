@@ -12,7 +12,7 @@ from settings import (
 )
 from level_loader import read_levels_file, decorate_map, is_wall_tile
 from ui import draw_btn
-from android_lifecycle import LifecycleManager, is_back_event, is_edge_touch
+from android_lifecycle import LifecycleManager, is_back_event, is_edge_touch, open_url
 
 class Game:
     def __init__(self):
@@ -115,6 +115,12 @@ class Game:
         ]
         self.player_names = ['PRINCESS', 'BOY', 'CATGIRL', 'HORNGIRL', 'PINKGIRL']
         self.current_image_idx = 0
+        self._social_icons = {}
+        for _k in ('itch', 'github'):
+            try:
+                self._social_icons[_k] = pygame.image.load(resource_path(f'social/{_k}.png')).convert_alpha()
+            except Exception:
+                pass
 
     def load_progress(self):
         save_path = get_save_path()
@@ -274,6 +280,10 @@ class Game:
                     self.advance_level('next')
                 elif label == "QUIT": 
                     self.terminate()
+                elif label == "__ITCH__":
+                    open_url('https://shivamkr12.itch.io/')
+                elif label == "__GITHUB__":
+                    open_url('https://github.com/ShivamKR12/Star-Pusher-Android')
                 elif label in ("SWIPE ON", "SWIPE OFF", "SWIPE: ON", "SWIPE: OFF"):
                     self.swipe_enabled = not self.swipe_enabled
                     self.save_progress()
@@ -470,6 +480,27 @@ class Game:
             draw_btn(self.screen, 'PLAY', cx, btn1_y, btn_w, btn_h, self.ui_buttons, self._cached_menu_btn_font)
             draw_btn(self.screen, 'SETTINGS', cx, btn1_y + gap, btn_w, btn_h, self.ui_buttons, self._cached_menu_btn_font)
             draw_btn(self.screen, 'QUIT', cx, btn1_y + gap * 2, btn_w, btn_h, self.ui_buttons, self._cached_menu_btn_font)
+
+            _sz = max(72, int(min(self.width, self.height) * (0.115 if is_portrait else 0.125)))
+            if is_portrait:
+                _sy = min(self.height - _sz - 40, btn1_y + gap * 2 + btn_h // 2 + int(_sz * 0.92))
+                for _k, _dx, _key in (('itch', -int(_sz * 0.85), '__ITCH__'), ('github', int(_sz * 0.85), '__GITHUB__')):
+                    if _k in self._social_icons:
+                        _s = pygame.transform.scale(self._social_icons[_k], (_sz, _sz))
+                        _r = _s.get_rect(center=(cx + _dx, _sy))
+                        self.screen.blit(_s, _r)
+                        self.ui_buttons[_key] = _r.inflate(16, 16)
+            else:
+                if 'itch' in self._social_icons:
+                    _s = pygame.transform.scale(self._social_icons['itch'], (_sz, _sz))
+                    _r = _s.get_rect(bottomleft=(56, self.height - 46))
+                    self.screen.blit(_s, _r)
+                    self.ui_buttons['__ITCH__'] = _r.inflate(16, 16)
+                if 'github' in self._social_icons:
+                    _s = pygame.transform.scale(self._social_icons['github'], (_sz, _sz))
+                    _r = _s.get_rect(bottomright=(self.width - 56, self.height - 46))
+                    self.screen.blit(_s, _r)
+                    self.ui_buttons['__GITHUB__'] = _r.inflate(16, 16)
 
             pygame.display.flip()
             return

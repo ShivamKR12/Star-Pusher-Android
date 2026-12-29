@@ -28,7 +28,7 @@ android.presplash_color = #0B1C2D
 version = 1.0
 
 # (list) Application requirements
-requirements = python3==3.10.12,hostpython3==3.10.12,pygame-ce
+requirements = python3==3.10.12,hostpython3==3.10.12,pygame-ce,pyjnius
 p4a.local_recipes = ./p4a-recipes
 
 # (str) Supported orientation (one of landscape, portrait or all)

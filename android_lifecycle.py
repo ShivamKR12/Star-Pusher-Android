@@ -415,3 +415,30 @@ class LifecycleManager:
         # Reset clock so elapsed dt doesn't spike right after resuming
         clock.tick()
         return 'resumed'
+
+
+def open_url(url):
+    """
+    Open an external URL reliably on both Android (Intent.ACTION_VIEW via pyjnius)
+    and desktop (webbrowser.open). Never crashes the game if no browser handles it.
+    """
+    print(f"[LINK] Opening {url}")
+    try:
+        from jnius import autoclass
+        Intent = autoclass('android.content.Intent')
+        Uri = autoclass('android.net.Uri')
+        PythonActivity = autoclass('org.kivy.android.PythonActivity')
+        activity = PythonActivity.mActivity
+        if activity is not None:
+            intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            activity.startActivity(intent)
+            return True
+    except Exception as e:
+        print(f"[LINK] Android Intent unavailable ({e}); trying webbrowser")
+    try:
+        import webbrowser
+        return bool(webbrowser.open(url))
+    except Exception as e:
+        print(f"[LINK] webbrowser.open failed: {e}")
+        return False
