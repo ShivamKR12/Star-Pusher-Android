@@ -92,7 +92,6 @@ jobs:
         BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
       run: |
         if [ -z "$BUTLER_API_KEY" ]; then echo "BUTLER_API_KEY not set; skipping itch.io deploy"; exit 0; fi
-        curl -L -o /tmp/butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
-        unzip -q -o /tmp/butler.zip -d /usr/local/bin
+        python3 -c "import urllib.request, zipfile; urllib.request.urlretrieve('https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default', '/tmp/butler.zip'); zipfile.ZipFile('/tmp/butler.zip').extractall('/usr/local/bin')"
         chmod +x /usr/local/bin/butler
         butler push bin/*.apk shivamkr12/star-pusher:android --userversion "${GITHUB_REF_NAME#v}"
