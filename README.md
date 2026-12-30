@@ -12,10 +12,14 @@
   <img src="https://img.shields.io/badge/Built_with-pygame--ce_2.5.7-4B8BBE?style=for-the-badge&logo=python&logoColor=white" alt="pygame-ce"/>
 </p>
 
+**Available Platforms:** Android & Desktop (Windows / Linux / macOS)
+
+> **Unsigned Desktop Build Notice:** Desktop builds are unsigned — Windows/macOS/Linux may warn before launching. Choose **More info → Run anyway**, or inspect the source code on GitHub.
+
 ## Gameplay Preview
 
 <p align="center">
-  <img src="store_assets/gifs/gameplay.gif" alt="Star Pusher Gameplay GIF" width="320"/>
+  <img src="store_assets/gifs/gameplay.gif" alt="Star Pusher Gameplay GIF" width="300"/>
 </p>
 
 ## Screenshots
@@ -24,35 +28,31 @@
 
 ## Features
 
-- Dozens of handcrafted Sokoban levels with automatic progress persistence
-- Seamless **portrait & landscape** orientation support powered by SDL2 SCALED rendering
-- 5 playable characters with live preview card inside **Settings**
-- Both swipe gestures and crisp on-screen D-pad controls
-- Reset level, Prev/Next level selector, and Reset All progress controls
+- 200+ handcrafted Sokoban puzzle levels with automatic progress persistence
+- Seamless **portrait & landscape** orientation support (zero `EGL_BAD_ACCESS` on rotate)
+- Mutually exclusive **`CONTROLS: SWIPE` / `CONTROLS: D-PAD`** mode (`v2.1.0`) — hides D-pad in swipe mode for maximum board size
+- Cached pre-rendered glossy 3D tactile buttons (`v2.1.0`) with zero per-frame `SRCALPHA` allocations
+- Full audio pack (`v2.1.0`): cozy `bgm.ogg`, `push.wav`, `star.ogg`, `win.wav`, and `click.ogg` with `SOUND` toggle
+- 5 playable characters with live showcase card inside **Settings**
 
 ## Controls
 
-Swipe on the map or tap the on-screen D-pad to move and push stars onto goal tiles. Open **SETTINGS** to preview and switch characters.
-
-## Publication Assets
-
-All ready-to-upload store materials live in [`store_assets/`](store_assets/):
-- `banners/itch_cover_630x500.png` — itch.io cover image
-- `banners/playstore_feature_1024x500.png` — Google Play Store feature graphic
-- `banners/github_banner_1280x480.png` — GitHub hero banner
-- `videos/showcase.mp4` — trimmed H.264 gameplay showcase trailer
-- `gifs/gameplay.gif` — optimized animated gameplay preview
-- `screenshots/` — clean live Android device captures
-- `PUBLISHING_COPY.md` — ready-to-paste itch.io & Play Store descriptions and tags
+Switch strictly between **SWIPE** (full-board gesture control) and **D-PAD** in **SETTINGS** or the in-game **MENU** dropdown. Preview & change characters in **SETTINGS**.
 
 ## Build from Source
 
-Built automatically with **Buildozer + custom `pygame-ce 2.5.7` recipe + 2-tier GitHub Actions caching** (~2–3 min per cached push).
+Built automatically via GitHub Actions with **Buildozer + custom `pygame-ce 2.5.7` recipe + 2-tier caching** (~2–3 min per cached push).
 
 ```bash
 pip install buildozer
 buildozer -v android debug
 ```
+
+## Version Control & Contributing
+
+- [`VERSIONING.md`](VERSIONING.md) — complete SemVer, branching, commit, secret hygiene, and release rules
+- [`CONTRIBUTING.md`](CONTRIBUTING.md) — pull request & local verification workflow
+- [`CHANGELOG.md`](CHANGELOG.md) — release history (`v2.1.0`, `v2.0.0`, `v1.0.0`)
 
 ## More Games & Source
 

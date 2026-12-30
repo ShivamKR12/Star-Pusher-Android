@@ -1,10 +1,85 @@
+# ============================================================
+# Python
+# ============================================================
 __pycache__/
 *.py[cod]
 *$py.class
-*.apk
-*.aab
-*.bks
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+env/
+
+# ============================================================
+# Android / Buildozer / Gradle / Build Outputs
+# ============================================================
 .buildozer/
 bin/
+build/
+dist/
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+local.properties
+.gradle/
+
+# ============================================================
+# Signing Keys & Secrets (NEVER COMMIT)
+# ============================================================
+*.keystore
+*.jks
+*.bks
+*.p12
+*.pfx
+*.pem
+*.key
+.env
+.env.*
+secrets.*
+service-account*.json
+google-services.json
+
+# ============================================================
+# Runtime Data, Saves, Settings & Profiler Reports
+# ============================================================
+*.log
+*.tmp
+profile_*.json
+profile_*.txt
+.*_settings.json
+.*_record
+.pokemon_rpg_save.json
+highscores.json
+record
+
+# ============================================================
+# Stray Notes & Raw Transcripts
+# ============================================================
+*.srt
+transcript*.txt
+*_Chapters.txt
+
+# ============================================================
+# Editors & OS Metadata
+# ============================================================
+.vscode/
+.idea/
+*.swp
+*.swo
 desktop.ini
 Thumbs.db
+.DS_Store
+._*
+
+# ============================================================
+# Explicitly KEEP tracked:
+#   *.manifest
+#   buildozer.spec
+#   p4a-recipes/
+#   store_assets/
+#   .github/workflows/
+# ============================================================
