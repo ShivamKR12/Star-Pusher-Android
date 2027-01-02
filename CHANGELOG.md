@@ -1,5 +1,9 @@
 # Changelog — `Star-Pusher-Android`
 
+## [2.3.0] - 2027-01-02
+- Replaced dark navy cached buttons & settings card with frosted white/azure tactile UI matching the bright sky background.
+- Cleaned up itch.io (red/white) and GitHub (azure/white) icons.
+
 All notable changes to this project are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versioning follows [Semantic Versioning](https://semver.org/).
 

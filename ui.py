@@ -1,8 +1,8 @@
 import pygame
 from settings import WHITE
 
-# Cache of pre-rendered (normal_surf, pressed_surf) button surfaces.
-# Eliminates per-frame SRCALPHA Surface allocation and font.render() calls.
+# Cache of pre-rendered (normal_surf, pressed_surf) bright sunny sky-white buttons
+# matching Star-Pusher's #00AAFF sky & bright grass/stone tiles!
 _BTN_CACHE = {}
 _BTN_CACHE_MAX = 96
 
@@ -18,22 +18,21 @@ def _render_btn_pair(label, w, h, font):
     def _build(pressed):
         surf = pygame.Surface((w, h), pygame.SRCALPHA, 32)
         if not pressed:
-            # 3D bottom lip + normal face + glossy top sheen + crisp inner border
-            pygame.draw.rect(surf, (14, 18, 24, 230), (0, elev, w, body_h), border_radius=12)
+            # Soft azure elevation lip + frosted bright white face + crisp sky-blue border
+            pygame.draw.rect(surf, (18, 108, 178, 210), (0, elev, w, body_h), border_radius=14)
             face = pygame.Rect(0, 0, w, body_h)
-            pygame.draw.rect(surf, (38, 48, 60, 228), face, border_radius=12)
+            pygame.draw.rect(surf, (248, 253, 255, 245), face, border_radius=14)
             sheen = pygame.Rect(6, 4, max(1, w - 12), max(3, body_h // 3))
-            pygame.draw.rect(surf, (92, 114, 138, 95), sheen, border_radius=9)
-            pygame.draw.rect(surf, (168, 192, 214, 225), face.inflate(-4, -4), 2, border_radius=10)
+            pygame.draw.rect(surf, (255, 255, 255, 220), sheen, border_radius=10)
+            pygame.draw.rect(surf, (32, 128, 204, 245), face.inflate(-2, -2), 3, border_radius=13)
             ty = body_h // 2
         else:
-            # Sunk pressed state + subtle highlight
             face = pygame.Rect(0, elev, w, body_h)
-            pygame.draw.rect(surf, (62, 74, 88, 230), face, border_radius=12)
-            pygame.draw.rect(surf, (190, 215, 240, 220), face.inflate(-4, -4), 2, border_radius=10)
+            pygame.draw.rect(surf, (214, 238, 255, 248), face, border_radius=14)
+            pygame.draw.rect(surf, (24, 110, 186, 255), face.inflate(-2, -2), 3, border_radius=13)
             ty = elev + body_h // 2
 
-        lbl_surf = font.render(label, True, WHITE)
+        lbl_surf = font.render(label, True, (22, 74, 122))
         lbl_rect = lbl_surf.get_rect(center=(w // 2, ty))
         surf.blit(lbl_surf, lbl_rect)
         try:
@@ -45,7 +44,7 @@ def _render_btn_pair(label, w, h, font):
 
 
 def draw_btn(surface, label, cx, cy, w, h, target_dict, font, pressed=False):
-    """Draws a cached tactile rounded button and registers its rect in target_dict."""
+    """Draws a cached tactile bright sky-white button and registers its rect in target_dict."""
     w, h = max(1, int(w)), max(1, int(h))
     rect = pygame.Rect(0, 0, w, h)
     rect.center = (int(cx), int(cy))

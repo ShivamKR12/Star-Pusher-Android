@@ -492,10 +492,11 @@ class Game:
                 card_w, card_h = max(char_size[0] + 130, int(self.width * 0.25)), char_size[1] + 104
                 card = pygame.Rect(0, 0, card_w, card_h)
                 card.center = (left_cx, preview_cy)
-                pygame.draw.rect(self.screen, (10, 92, 165), card, 0, 18)
-                pygame.draw.rect(self.screen, WHITE, card, 3, 18)
+                pygame.draw.rect(self.screen, (22, 112, 184), card.move(0, 5), 0, 18)
+                pygame.draw.rect(self.screen, (248, 253, 255), card, 0, 18)
+                pygame.draw.rect(self.screen, (32, 128, 204), card, 3, 18)
                 self.screen.blit(self._cached_menu_char, self._cached_menu_char.get_rect(center=(left_cx, preview_cy - 20)))
-                nm_surf = self.font.render(char_name, True, WHITE)
+                nm_surf = self.font.render(char_name, True, (22, 74, 122))
                 self.screen.blit(nm_surf, nm_surf.get_rect(center=(left_cx, card.bottom - 32)))
 
                 gap = int(btn_h * 1.18)
